@@ -1,6 +1,10 @@
 const express = require("express");
 const multer = require("multer");
 const pool = require("../config/db");
+const {
+  minutosCasa,
+  repartirMinutosEntreTrabajadores,
+} = require("../services/horas.service");
 
 const router = express.Router();
 
@@ -746,10 +750,32 @@ router.get("/historial/:diaId", async (req, res) => {
     res.json({
       ok: true,
       dia: dias[0],
-      servicios: servicios.map((servicio) => ({
-        ...servicio,
-        trabajadores: normalizarTrabajadoresHistorial(servicio.trabajadores),
-      })),
+      servicios: servicios.map((servicio) => {
+        const trabajadores = normalizarTrabajadoresHistorial(
+          servicio.trabajadores,
+        );
+        const duracionMinutos = minutosCasa(
+          servicio.duracion_minutos,
+          servicio.hora_inicio,
+          servicio.hora_fin,
+        );
+        const reparto = repartirMinutosEntreTrabajadores(
+          duracionMinutos,
+          trabajadores,
+        );
+
+        return {
+          ...servicio,
+          duracion_minutos: duracionMinutos,
+          // Horas totales efectivas de la casa (base o respaldo del horario):
+          // el editor las usa para repartir entre los trabajadores.
+          duracion_casa_minutos: duracionMinutos,
+          trabajadores: trabajadores.map((trabajador) => ({
+            ...trabajador,
+            minutos_individuales: reparto.get(Number(trabajador.id)) || 0,
+          })),
+        };
+      }),
     });
   } catch (error) {
     console.error("Error obteniendo detalle de historial:", error);

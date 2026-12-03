@@ -593,10 +593,15 @@ El script respeta la misma configuración y evita duplicados si la copia del per
 
 ### Reglas de horas
 
-- Duración del servicio = `hora_inicio` → `hora_fin`.
-- Horas individuales = duración × trabajadores asignados.
-- `casas.duracion_minutos` es solo referencia y nunca sustituye las horas reales.
-- Las exportaciones no duplican servicios: cada fila de servicio cuenta una vez; las horas individuales se reparten por trabajador.
+- Horas de la casa = `casas.duracion_minutos`: el trabajo total de la vivienda. No depende del número de trabajadores.
+- Horas de cada trabajador = horas de la casa ÷ trabajadores asignados.
+- Ejemplo: casa de 8 h con 4 trabajadores → 2 h cada uno; con 2 trabajadores → 4 h cada uno; la casa sigue siendo 8 h.
+- La suma de las horas individuales coincide con las horas de la casa (en servicios con trabajadores): no se duplican horas al sumar trabajadores.
+- El reparto se hace en minutos enteros; si no es divisible, el resto se reparte minuto a minuto (orden por id ascendente) para no perder tiempo. `src/services/horas.service.js` es la única fuente de esta regla.
+- Sin trabajadores asignados no hay reparto (nunca se divide entre cero): la casa conserva sus horas, pero no suma horas individuales.
+- El horario (`hora_inicio` → `hora_fin`) es la planificación de la visita; solo se usa como respaldo si la casa no tiene `duracion_minutos`.
+- Al cambiar `casas.duracion_minutos` o el número de trabajadores, las horas individuales se recalculan automáticamente porque no se almacenan: se derivan de la duración de la casa y de las asignaciones.
+- Las exportaciones no duplican servicios: cada fila de servicio cuenta una vez y las horas individuales se reparten por trabajador.
 
 ## Integración con Gemini
 

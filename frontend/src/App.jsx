@@ -263,6 +263,60 @@ const minutosEntreHoras = (inicio, fin) => {
   return Math.max(0, minutos);
 };
 
+// Reparte los minutos de un servicio entre sus trabajadores igual que el
+// backend: minutos enteros y el resto a los primeros ids (orden ascendente).
+// Así la suma de las horas individuales coincide con las de la casa.
+const repartirMinutos = (minutos, numeroTrabajadores) => {
+  const total = Math.trunc(Number(minutos));
+  const trabajadores = Math.trunc(Number(numeroTrabajadores));
+
+  if (!Number.isFinite(total) || total <= 0 || trabajadores <= 0) {
+    return [];
+  }
+
+  const base = Math.floor(total / trabajadores);
+  const resto = total % trabajadores;
+
+  return Array.from(
+    { length: trabajadores },
+    (_, indice) => base + (indice < resto ? 1 : 0),
+  );
+};
+
+// Texto de las horas de cada trabajador en un servicio. Si el reparto no es
+// exacto se muestra el rango (por ejemplo, 33 – 34 min).
+const formatearHorasPorTrabajador = (minutos, numeroTrabajadores) => {
+  const partes = repartirMinutos(minutos, numeroTrabajadores);
+
+  if (partes.length === 0) {
+    return "Sin asignar";
+  }
+
+  const minimo = Math.min(...partes);
+  const maximo = Math.max(...partes);
+
+  if (minimo === maximo) {
+    return formatearMinutosTrabajados(minimo);
+  }
+
+  return `${formatearMinutosTrabajados(minimo)} – ${formatearMinutosTrabajados(
+    maximo,
+  )}`;
+};
+
+// Minutos de la casa en un servicio del editor. La duración registrada en la
+// casa manda (trabajo total, no depende de los trabajadores); si la casa no
+// tiene duración, se usa el horario como respaldo.
+const minutosBaseEdicion = (servicio) => {
+  const base = Number(servicio.duracion_casa_minutos);
+
+  if (Number.isFinite(base) && base > 0) {
+    return base;
+  }
+
+  return minutosEntreHoras(servicio.hora_inicio, servicio.hora_fin);
+};
+
 // Suma minutos a una hora HH:MM y devuelve HH:MM (con vuelta de día).
 const sumarMinutosAHora = (hora, minutos) => {
   if (!hora) {
@@ -880,6 +934,9 @@ function HorariosView() {
     casa_id: servicio.casa_id ? String(servicio.casa_id) : "",
     hora_inicio: formatearHora(servicio.hora_inicio),
     hora_fin: formatearHora(servicio.hora_fin),
+    // Horas totales registradas en la casa (0 si no tiene): el editor las
+    // usa para repartir entre los trabajadores.
+    duracion_casa_minutos: Number(servicio.duracion_casa_minutos) || 0,
     trabajadores: (servicio.trabajadores || []).map((trabajador) =>
       String(trabajador.id),
     ),
@@ -1002,6 +1059,7 @@ function HorariosView() {
         casa_id: "",
         hora_inicio: "",
         hora_fin: "",
+        duracion_casa_minutos: 0,
         trabajadores: [""],
         observaciones: "",
       },
@@ -1080,27 +1138,31 @@ function HorariosView() {
     actualizarServicioEdicionHistorial(index, { fecha: valor });
   };
 
-  // Totales en vivo del editor (horas de servicio y horas individuales).
+  // Totales en vivo del editor. `minutosServicio` son las horas totales de
+  // las casas (su duración registrada) y `minutosIndividuales` la suma de las
+  // horas de cada trabajador (esa duración repartida entre los asignados).
+  // Ambos coinciden y no cambian al añadir o quitar trabajadores.
   const totalesEdicionHistorial = useMemo(() => {
     let minutosServicio = 0;
     let minutosIndividuales = 0;
+    let trabajadoresAsignados = 0;
 
     for (const servicio of serviciosEdicionHistorial) {
-      const minutos = minutosEntreHoras(
-        servicio.hora_inicio,
-        servicio.hora_fin,
-      );
+      const minutos = minutosBaseEdicion(servicio);
       const trabajadores = servicio.trabajadores.filter(Boolean).length;
 
       minutosServicio += minutos;
-      minutosIndividuales += minutos * trabajadores;
+      minutosIndividuales += repartirMinutos(minutos, trabajadores).reduce(
+        (total, parte) => total + parte,
+        0,
+      );
+      trabajadoresAsignados += trabajadores;
     }
 
     return {
       minutosServicio,
       minutosIndividuales,
-      horasServicio: minutosAHorasDecimal(minutosServicio),
-      horasIndividuales: minutosAHorasDecimal(minutosIndividuales),
+      trabajadoresAsignados,
     };
   }, [serviciosEdicionHistorial]);
 
@@ -2441,13 +2503,13 @@ function HorariosView() {
                       </label>
 
                       <label className="campo-duracion">
-                        <span>Duración de referencia (horas)</span>
+                        <span>Horas totales de la casa (h)</span>
 
                         <input
                           type="text"
                           inputMode="decimal"
                           placeholder="Ej.: 4 o 1,5"
-                          aria-label="Duración de referencia (horas)"
+                          aria-label="Horas totales de la casa (horas)"
                           aria-invalid={
                             errorDuracionCasa ? "true" : undefined
                           }
@@ -2476,8 +2538,9 @@ function HorariosView() {
                           </small>
                         ) : (
                           <small className="campo-ayuda">
-                            Referencia del Excel. No se usa para calcular horas
-                            trabajadas.
+                            Trabajo total de la casa. Se reparte entre los
+                            trabajadores asignados y no cambia al añadir o
+                            quitar trabajadores.
                           </small>
                         )}
                       </label>
@@ -3253,6 +3316,12 @@ function HorariosView() {
                             <th scope="col">Inicio</th>
                             <th scope="col">Fin</th>
                             <th scope="col">Duración (h)</th>
+                            <th
+                              scope="col"
+                              title="Horas de cada trabajador: la duración de la casa repartida entre los asignados"
+                            >
+                              Por trabajador
+                            </th>
                             <th scope="col">Trabajadores</th>
                             <th scope="col">Observaciones</th>
                             <th scope="col" className="col-acciones">
@@ -3264,10 +3333,11 @@ function HorariosView() {
                         <tbody>
                           {serviciosEdicionHistorial.map(
                             (servicio, index) => {
-                              const minutos = minutosEntreHoras(
+                              const minutosHorario = minutosEntreHoras(
                                 servicio.hora_inicio,
                                 servicio.hora_fin,
                               );
+                              const minutosBase = minutosBaseEdicion(servicio);
 
                               return (
                                 <tr
@@ -3302,12 +3372,24 @@ function HorariosView() {
                                     <select
                                       id={`casa-editor-${index}`}
                                       value={servicio.casa_id}
-                                      onChange={(event) =>
+                                      onChange={(event) => {
+                                        const casaSeleccionada = casas.find(
+                                          (casa) =>
+                                            String(casa.id) ===
+                                            event.target.value,
+                                        );
+
                                         actualizarServicioEdicionHistorial(
                                           index,
-                                          { casa_id: event.target.value },
-                                        )
-                                      }
+                                          {
+                                            casa_id: event.target.value,
+                                            duracion_casa_minutos:
+                                              Number(
+                                                casaSeleccionada?.duracion_minutos,
+                                              ) || 0,
+                                          },
+                                        );
+                                      }}
                                     >
                                       <option value="">
                                         Selecciona una casa
@@ -3371,7 +3453,7 @@ function HorariosView() {
                                       type="number"
                                       min="0.25"
                                       step="0.25"
-                                      value={minutosAHorasDecimal(minutos)}
+                                      value={minutosAHorasDecimal(minutosHorario)}
                                       onChange={(event) =>
                                         cambiarDuracionEdicionHistorial(
                                           index,
@@ -3381,7 +3463,18 @@ function HorariosView() {
                                     />
 
                                     <span className="editor-ayuda">
-                                      {minutos} min
+                                      {minutosHorario} min
+                                    </span>
+                                  </td>
+
+                                  <td>
+                                    <span className="editor-ayuda">
+                                      {formatearHorasPorTrabajador(
+                                        minutosBase,
+                                        servicio.trabajadores.filter(
+                                          Boolean,
+                                        ).length,
+                                      )}
                                     </span>
                                   </td>
 
@@ -3507,7 +3600,7 @@ function HorariosView() {
                           {serviciosEdicionHistorial.length === 0 && (
                             <tr>
                               <td
-                                colSpan={8}
+                                colSpan={9}
                                 className="tabla-servicios-vacia"
                               >
                                 No hay servicios. Añade uno para guardar el
@@ -3521,16 +3614,29 @@ function HorariosView() {
 
                     <div className="editor-dia-totales">
                       <span>
-                        Horas de servicio:{" "}
+                        Horas totales de las casas:{" "}
                         <strong>
-                          {totalesEdicionHistorial.horasServicio || 0} h
+                          {formatearMinutosTrabajados(
+                            totalesEdicionHistorial.minutosServicio,
+                          )}
+                        </strong>
+                      </span>
+
+                      <span
+                        title="Suma de las horas de todos los trabajadores. Coincide con las horas totales de las casas."
+                      >
+                        Horas individuales:{" "}
+                        <strong>
+                          {formatearMinutosTrabajados(
+                            totalesEdicionHistorial.minutosIndividuales,
+                          )}
                         </strong>
                       </span>
 
                       <span>
-                        Horas individuales:{" "}
+                        Trabajadores asignados:{" "}
                         <strong>
-                          {totalesEdicionHistorial.horasIndividuales || 0} h
+                          {totalesEdicionHistorial.trabajadoresAsignados}
                         </strong>
                       </span>
                     </div>
@@ -3599,6 +3705,18 @@ function HorariosView() {
                               {formatearHora(servicio.hora_fin)}
                             </span>
 
+                            <span className="editor-ayuda">
+                              {formatearMinutosTrabajados(
+                                servicio.duracion_minutos,
+                              )}
+                              {servicio.trabajadores.length > 0
+                                ? ` · ${formatearHorasPorTrabajador(
+                                    servicio.duracion_minutos,
+                                    servicio.trabajadores.length,
+                                  )} por trabajador`
+                                : ""}
+                            </span>
+
                             {servicio.observaciones && (
                               <span className="historial-observaciones">
                                 {servicio.observaciones}
@@ -3611,6 +3729,9 @@ function HorariosView() {
                               <span
                                 className="trabajador-tag"
                                 key={trabajador.id}
+                                title={`Horas de este trabajador: ${formatearMinutosTrabajados(
+                                  trabajador.minutos_individuales,
+                                )}`}
                               >
                                 {trabajador.codigo}
                               </span>
@@ -4563,6 +4684,12 @@ function HorariosView() {
                   </div>
                 </div>
 
+                <p className="perfil-nota">
+                  Las horas son individuales: la duración total de cada casa se
+                  reparte entre los trabajadores asignados. La casa conserva
+                  siempre sus horas totales.
+                </p>
+
                 <div className="perfil-casas">
                   <h4>Casas realizadas</h4>
 
@@ -4614,6 +4741,16 @@ function HorariosView() {
                             <td>
                               {formatearMinutosTrabajados(
                                 servicio.duracion_minutos,
+                              )}
+
+                              {servicio.num_trabajadores > 1 && (
+                                <span className="editor-ayuda">
+                                  de{" "}
+                                  {formatearMinutosTrabajados(
+                                    servicio.duracion_servicio_minutos,
+                                  )}{" "}
+                                  · {servicio.num_trabajadores} trabajadores
+                                </span>
                               )}
                             </td>
                             <td>
@@ -4759,12 +4896,14 @@ function HorariosView() {
                 </div>
 
                 <p className="perfil-nota">
-                  Las horas se calculan con los horarios reales guardados, no
-                  con la duración de referencia de la casa (
+                  Las horas de la casa son su duración total de trabajo (
                   {formatearMinutosTrabajados(
                     perfilCasa.casa?.duracion_minutos || 0,
                   )}{" "}
-                  por servicio).
+                  por servicio) y no cambian con el número de trabajadores.
+                  Cada trabajador suma su parte: esa duración repartida entre
+                  los asignados. Si la casa no tiene duración registrada, se usa
+                  el horario como respaldo.
                 </p>
 
                 <div className="tabla-responsive">
@@ -4798,6 +4937,19 @@ function HorariosView() {
                             <td>
                               {formatearMinutosTrabajados(
                                 servicio.duracion_minutos,
+                              )}
+
+                              {servicio.num_trabajadores > 0 && (
+                                <span className="editor-ayuda">
+                                  {formatearHorasPorTrabajador(
+                                    servicio.duracion_minutos,
+                                    servicio.num_trabajadores,
+                                  )}{" "}
+                                  por trabajador · {servicio.num_trabajadores}{" "}
+                                  {servicio.num_trabajadores === 1
+                                    ? "trabajador"
+                                    : "trabajadores"}
+                                </span>
                               )}
                             </td>
                             <td>

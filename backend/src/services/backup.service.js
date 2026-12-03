@@ -8,9 +8,12 @@
  * - Historial en `backups/index.json` (no toca la base de datos).
  * - Programador de copias automáticas dentro del proceso del backend.
  *
- * Reglas de horas: la duración del servicio se calcula siempre con
- * `hora_inicio`/`hora_fin`; las horas individuales suman esa duración por
- * cada trabajador asignado. `duracion_minutos` de la casa es solo referencia.
+ * Reglas de horas: las horas totales de la casa son `casas.duracion_minutos`
+ * (el trabajo total, independiente del número de trabajadores). Las horas
+ * individuales de cada trabajador son esa duración repartida entre los
+ * asignados (ver `horas.service.js`), de modo que la suma de las horas
+ * individuales coincide con las horas de la casa. El horario solo se usa
+ * como respaldo si la casa no tiene duración registrada.
  */
 require("dotenv").config();
 
@@ -26,6 +29,10 @@ const JSZip = require("jszip");
 const mysql = require("mysql2/promise");
 
 const db = require("../config/db");
+const {
+  minutosCasa,
+  repartirMinutosEntreTrabajadores,
+} = require("./horas.service");
 
 const BACKEND_DIR = path.resolve(__dirname, "../..");
 const BACKUP_DIR = path.join(BACKEND_DIR, "backups");
@@ -70,21 +77,44 @@ function fechaParaNombre(fecha = new Date()) {
   );
 }
 
-function calcularMinutos(inicio, fin) {
-  if (!inicio || !fin) {
+// Minutos de un trabajador dentro de un servicio ya cargado. Usa el reparto
+// calculado en el snapshot y, si no existe, lo calcula al vuelo.
+function minutosDelTrabajador(servicio, trabajador) {
+  const id = Number(
+    trabajador !== null && typeof trabajador === "object"
+      ? trabajador.id
+      : trabajador,
+  );
+
+  if (!Number.isFinite(id)) {
     return 0;
   }
 
-  const [h1, m1] = String(inicio).slice(0, 5).split(":").map(Number);
-  const [h2, m2] = String(fin).slice(0, 5).split(":").map(Number);
-
-  let minutos = h2 * 60 + m2 - (h1 * 60 + m1);
-
-  if (minutos < 0) {
-    minutos += 1440;
+  if (servicio.minutosPorTrabajador instanceof Map) {
+    return servicio.minutosPorTrabajador.get(id) || 0;
   }
 
-  return Math.max(0, minutos);
+  return (
+    repartirMinutosEntreTrabajadores(
+      servicio.minutos,
+      servicio.trabajadores || [],
+    ).get(id) || 0
+  );
+}
+
+// Suma de las horas individuales de un servicio (0 si no tiene trabajadores).
+function minutosIndividualesServicio(servicio) {
+  if (!(servicio.minutosPorTrabajador instanceof Map)) {
+    return 0;
+  }
+
+  let total = 0;
+
+  for (const minutos of servicio.minutosPorTrabajador.values()) {
+    total += minutos;
+  }
+
+  return total;
 }
 
 function minutosAHoras(minutos) {
@@ -151,6 +181,7 @@ async function obtenerSnapshot() {
         d.estado AS dia_estado,
         h.casa_id,
         c.nombre AS casa,
+        c.duracion_minutos AS casa_duracion_minutos,
         h.hora_inicio,
         h.hora_fin,
         h.observaciones,
@@ -192,20 +223,42 @@ async function obtenerSnapshot() {
       });
     }
 
-    const serviciosConDatos = servicios.map((servicio) => ({
-      ...servicio,
-      minutos: calcularMinutos(servicio.hora_inicio, servicio.hora_fin),
-      trabajadores: trabajadoresPorHorario.get(servicio.id) || [],
-    }));
+    const serviciosConDatos = servicios.map((servicio) => {
+      const trabajadores = trabajadoresPorHorario.get(servicio.id) || [];
+      // Horas totales de la casa: su duración registrada (o el horario como
+      // respaldo). No se multiplican por el número de trabajadores.
+      const minutos = minutosCasa(
+        servicio.casa_duracion_minutos,
+        servicio.hora_inicio,
+        servicio.hora_fin,
+      );
+
+      return {
+        ...servicio,
+        minutos,
+        trabajadores,
+        // Horas de cada trabajador en este servicio (la casa repartida).
+        minutosPorTrabajador: repartirMinutosEntreTrabajadores(
+          minutos,
+          trabajadores,
+        ),
+      };
+    });
 
     const totalMinutosServicio = serviciosConDatos.reduce(
       (total, servicio) => total + servicio.minutos,
       0,
     );
 
+    // Suma de las horas individuales: cada servicio repartido entre sus
+    // trabajadores. Coincide exactamente con las horas de las casas.
     const totalMinutosIndividuales = serviciosConDatos.reduce(
       (total, servicio) =>
-        total + servicio.minutos * servicio.trabajadores.length,
+        total +
+        [...servicio.minutosPorTrabajador.values()].reduce(
+          (suma, minutos) => suma + minutos,
+          0,
+        ),
       0,
     );
 
@@ -248,8 +301,7 @@ function agruparMensual(snapshot) {
     const grupo = mapa.get(clave);
     grupo.servicios += 1;
     grupo.minutos += servicio.minutos;
-    grupo.minutosIndividuales +=
-      servicio.minutos * servicio.trabajadores.length;
+    grupo.minutosIndividuales += minutosIndividualesServicio(servicio);
 
     for (const trabajador of servicio.trabajadores) {
       grupo.trabajadores.add(trabajador.codigo);
@@ -289,8 +341,9 @@ function resumenPorCasa(snapshot) {
     const resumen = mapa.get(servicio.casa_id);
     resumen.visitas += 1;
     resumen.minutos += servicio.minutos;
-    resumen.minutosIndividuales +=
-      servicio.minutos * servicio.trabajadores.length;
+    // Suma de las horas de todos los trabajadores del servicio: el servicio
+    // se reparte entre ellos, así que el total no se multiplica.
+    resumen.minutosIndividuales += minutosIndividualesServicio(servicio);
 
     if (servicio.fecha < resumen.primeraFecha) {
       resumen.primeraFecha = servicio.fecha;
@@ -622,8 +675,8 @@ const COLUMNAS_HISTORIAL_TRABAJADOR = [
   { header: "Casa", key: "casa", width: 28 },
   { header: "Hora de inicio", key: "hora_inicio", width: 12 },
   { header: "Hora de finalización", key: "hora_fin", width: 16 },
-  { header: "Duración real (min)", key: "minutos", width: 16 },
-  { header: "Duración real (h)", key: "horas", width: 14 },
+  { header: "Minutos trabajados (min)", key: "minutos", width: 18 },
+  { header: "Horas trabajadas (h)", key: "horas", width: 16 },
   { header: "Observaciones", key: "observaciones", width: 40 },
 ];
 
@@ -691,18 +744,20 @@ function resumenTrabajadores(datos) {
       }
 
       const resumen = mapa.get(trabajador.id);
+      const minutos = minutosDelTrabajador(servicio, trabajador);
+
       resumen.servicios += 1;
-      resumen.minutos += servicio.minutos;
+      resumen.minutos += minutos;
 
       const mes = String(servicio.fecha).slice(0, 7);
-      resumen.meses.set(mes, (resumen.meses.get(mes) || 0) + servicio.minutos);
+      resumen.meses.set(mes, (resumen.meses.get(mes) || 0) + minutos);
       resumen.casas.set(
         servicio.casa,
-        (resumen.casas.get(servicio.casa) || 0) + servicio.minutos,
+        (resumen.casas.get(servicio.casa) || 0) + minutos,
       );
       resumen.dias.set(
         servicio.fecha,
-        (resumen.dias.get(servicio.fecha) || 0) + servicio.minutos,
+        (resumen.dias.get(servicio.fecha) || 0) + minutos,
       );
 
       if (!resumen.primeraFecha || servicio.fecha < resumen.primeraFecha) {
@@ -741,7 +796,7 @@ function resumenMensualTrabajadores(datos) {
 
       const grupo = mapa.get(clave);
       grupo.servicios += 1;
-      grupo.minutos += servicio.minutos;
+      grupo.minutos += minutosDelTrabajador(servicio, trabajador);
       grupo.casas.add(servicio.casa);
       grupo.dias.add(servicio.fecha);
     }
@@ -805,6 +860,8 @@ async function crearExcelTrabajadores(snapshot = null) {
 
   for (const servicio of datos.servicios) {
     for (const trabajador of servicio.trabajadores) {
+      const minutos = minutosDelTrabajador(servicio, trabajador);
+
       hojaHistorial.addRow({
         servicio_id: servicio.id,
         trabajador_id: trabajador.id,
@@ -813,8 +870,8 @@ async function crearExcelTrabajadores(snapshot = null) {
         casa: servicio.casa,
         hora_inicio: String(servicio.hora_inicio).slice(0, 5),
         hora_fin: String(servicio.hora_fin).slice(0, 5),
-        minutos: servicio.minutos,
-        horas: minutosAHoras(servicio.minutos),
+        minutos,
+        horas: minutosAHoras(minutos),
         observaciones: normalizarTexto(servicio.observaciones),
       });
     }
@@ -977,8 +1034,7 @@ async function crearExcelServicios(snapshot = null) {
     grupo.servicios += 1;
     grupo.casas.add(servicio.casa_id);
     grupo.minutosServicio += servicio.minutos;
-    grupo.minutosIndividuales +=
-      servicio.minutos * servicio.trabajadores.length;
+    grupo.minutosIndividuales += minutosIndividualesServicio(servicio);
   }
 
   const hojaMensual = crearHoja(
@@ -1041,7 +1097,7 @@ async function crearExcelServicios(snapshot = null) {
         minutos: 0,
       };
       actual.servicios += 1;
-      actual.minutos += servicio.minutos;
+      actual.minutos += minutosDelTrabajador(servicio, trabajador);
       porTrabajador.set(trabajador.id, actual);
     }
   }

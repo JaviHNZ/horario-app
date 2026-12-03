@@ -1,5 +1,6 @@
 const express = require("express");
 const db = require("../config/db");
+const { minutosCasa } = require("../services/horas.service");
 
 const router = express.Router();
 
@@ -815,27 +816,19 @@ router.get("/:id/perfil", async (req, res) => {
       }
     }
 
-    const calcularMinutos = (inicio, fin) => {
-      const [h1, m1] = String(inicio).slice(0, 5).split(":").map(Number);
-      const [h2, m2] = String(fin).slice(0, 5).split(":").map(Number);
-      let minutos = h2 * 60 + m2 - (h1 * 60 + m1);
-
-      if (minutos < 0) {
-        minutos += 1440;
-      }
-
-      return minutos;
-    };
-
+    // Horas totales de la casa: su duración registrada. No dependen del
+    // número de trabajadores; cada trabajador recibe su parte.
     const serviciosMapeados = servicios.map((servicio) => ({
       id: servicio.id,
       fecha: servicio.fecha,
       hora_inicio: servicio.hora_inicio,
       hora_fin: servicio.hora_fin,
-      duracion_minutos: calcularMinutos(
+      duracion_minutos: minutosCasa(
+        casa.duracion_minutos,
         servicio.hora_inicio,
         servicio.hora_fin,
       ),
+      num_trabajadores: (trabajadoresPorHorario[servicio.id] || []).length,
       trabajadores: trabajadoresPorHorario[servicio.id] || [],
     }));
 
@@ -871,14 +864,24 @@ router.get("/:id/perfil", async (req, res) => {
       [id],
     );
 
+    const totalServiciosHistorico =
+      Number(historico[0].total_servicios) || 0;
+    const baseCasa = Number(casa.duracion_minutos) || 0;
+    // Si la casa tiene duración registrada, cada visita aporta esa duración.
+    // Si no, se conserva el respaldo del horario calculado en SQL.
+    const totalMinutosHistorico =
+      baseCasa > 0
+        ? totalServiciosHistorico * baseCasa
+        : Number(historico[0].total_minutos) || 0;
+
     res.json({
       ok: true,
       casa,
       total_minutos: totalMinutos,
       total_servicios: serviciosMapeados.length,
       trabajadores_distintos: trabajadoresDistintos,
-      total_minutos_historico: Number(historico[0].total_minutos) || 0,
-      total_servicios_historico: Number(historico[0].total_servicios) || 0,
+      total_minutos_historico: totalMinutosHistorico,
+      total_servicios_historico: totalServiciosHistorico,
       servicios: serviciosMapeados,
     });
   } catch (error) {

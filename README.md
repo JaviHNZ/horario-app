@@ -58,7 +58,8 @@ El proyecto está dividido en dos aplicaciones independientes:
 - CRUD de **trabajadores**: nombre, apellidos, código, contacto, dirección y población.
 - Perfil de cada trabajador al pulsar su nombre: casas realizadas, servicios y horas totales con periodos **Día / Semana / Mes**.
 - Perfil de cada casa al pulsar su nombre o su botón **Perfil**: fechas de servicio, horas reales por fecha, trabajadores y total acumulado, con periodos **Día / Semana / Mes** y total histórico.
-- Las horas de las casas y de los trabajadores se calculan con los horarios reales guardados (`hora_inicio`/`hora_fin`), nunca con `casas.duracion_minutos`.
+- Las horas de las casas son su duración total registrada (`casas.duracion_minutos`), que es el trabajo total y no cambia con el número de trabajadores. El horario (`hora_inicio`/`hora_fin`) solo se usa como respaldo si la casa no tiene duración.
+- Las horas de cada trabajador son la duración total de la casa repartida entre los trabajadores asignados; la suma de las horas individuales coincide con las horas de la casa y no se duplica el trabajo.
 - Resumen diario de **horas trabajadas** por trabajador, con total del día y navegación por fecha.
 - Búsqueda y contadores en ambas listas.
 - Activación/desactivación sin borrar historial.
@@ -72,7 +73,7 @@ El proyecto está dividido en dos aplicaciones independientes:
 - Al cambiar la hora de inicio se conserva la duración y se recalcula la hora de fin; al cambiar la duración se recalcula la hora de fin.
 - Los cambios se guardan en una transacción: los servicios existentes conservan su `id`, los nuevos se insertan y los eliminados se borran. Nunca se duplican registros.
 - Si un día se mueve a otra fecha se conserva su registro de `dias`; si se fusiona con una fecha existente, los servicios se agrupan en ese día.
-- Los totales de casas y trabajadores se recalculan automáticamente porque las horas se leen siempre de `hora_inicio`/`hora_fin`.
+- Los totales de casas y trabajadores se recalculan automáticamente porque las horas se derivan de `casas.duracion_minutos` y de las asignaciones; no se almacenan.
 - Botón **Eliminar** por día con confirmación que indica la fecha y cuántos servicios se borrarán.
 
 ### Copias de seguridad

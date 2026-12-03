@@ -136,7 +136,8 @@ Sub-pestañas **Casas** y **Trabajadores**, con contadores.
 - Búsqueda por texto.
 - Filtro de solo pendientes.
 - Listado con estado activo/inactivo, datos pendientes y acciones perfil/editar/activar/eliminar.
-- **Perfil de la casa** al pulsar su nombre o el botón “Perfil”: modal con periodos **Día / Semana / Mes**, horas reales del periodo, servicios, trabajadores distintos, total histórico y detalle de cada servicio con sus trabajadores. Las horas salen de `hora_inicio`/`hora_fin`, no de la duración de referencia.
+- **Perfil de la casa** al pulsar su nombre o el botón “Perfil”: modal con periodos **Día / Semana / Mes**, horas totales del periodo, servicios, trabajadores distintos, total histórico y detalle de cada servicio con sus trabajadores. Las horas de la casa salen de su duración total registrada (`casas.duracion_minutos`), no de `hora_inicio`/`hora_fin` (el horario solo es respaldo si no hay duración); cada servicio muestra también las horas por trabajador.
+- **Perfil del trabajador**: muestra sus horas individuales, es decir, la duración total de cada casa repartida entre los asignados; el total del periodo coincide con la suma de esas partes.
 - Eliminación con confirmación; si la API responde `409`, se ofrece desactivar.
 
 **Trabajadores**
@@ -154,7 +155,7 @@ En ambas, el formulario aparece **encima** del listado.
 - Lista de días guardados con fecha, archivo, estado y número de servicios.
 - Selección de un día para ver su detalle y los trabajadores de cada servicio.
 - Botón **Editar** por día y **Editar día** en el detalle: abre un editor en tabla con fecha del día, fecha por servicio, casa, hora de inicio, hora de fin, duración en horas decimales, trabajadores, observaciones y acciones para añadir o eliminar servicios y trabajadores.
-- Al cambiar la hora de inicio se conserva la duración y se recalcula el fin; al cambiar la duración se recalcula el fin. Los totales de horas de servicio y horas individuales se muestran en vivo.
+- Al cambiar la hora de inicio se conserva la duración y se recalcula el fin; al cambiar la duración se recalcula el fin. Los totales de horas de las casas y de horas individuales se muestran en vivo; la columna **Por trabajador** reparte la duración total de la casa entre los asignados.
 - Al cambiar la fecha del día se mueven los servicios que seguían usando esa fecha; los que tienen fecha propia se respetan.
 - Botón **Guardar cambios** con validación (casa, horas, fecha y al menos un trabajador por servicio) y feedback de éxito/error. El guardado conserva los IDs y no duplica registros.
 - Botón **Eliminar** por día con confirmación que indica la fecha y el número de servicios; borra el día, sus servicios y asignaciones (nunca casas ni trabajadores) y refresca los totales.
