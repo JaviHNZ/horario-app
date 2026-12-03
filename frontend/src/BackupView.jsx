@@ -124,20 +124,8 @@ const descargarConProgreso = ({ url, metodo = "POST", nombreSugerido }) =>
 function BackupView() {
   const [copias, setCopias] = useState([]);
   const [cargandoCopias, setCargandoCopias] = useState(true);
-  const [error, setError] = useState(() => {
-    const parametros = new URLSearchParams(window.location.search);
-
-    return parametros.get("drive") === "error"
-      ? parametros.get("mensaje") || "No se pudo conectar con Google Drive."
-      : "";
-  });
-  const [mensaje, setMensaje] = useState(() => {
-    const parametros = new URLSearchParams(window.location.search);
-
-    return parametros.get("drive") === "ok"
-      ? "Google Drive conectado correctamente."
-      : "";
-  });
+  const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState("");
 
   const [exportando, setExportando] = useState(null);
   const [progreso, setProgreso] = useState(0);
@@ -153,8 +141,6 @@ function BackupView() {
   const [confirmacionRestaurar, setConfirmacionRestaurar] = useState("");
   const [restaurando, setRestaurando] = useState(false);
 
-  const [subiendoDrive, setSubiendoDrive] = useState(null);
-
   const [configuracion, setConfiguracion] = useState({
     activo: false,
     frecuencia: "diaria",
@@ -165,9 +151,6 @@ function BackupView() {
   });
   const [ultimaEjecucion, setUltimaEjecucion] = useState(null);
   const [guardandoConfiguracion, setGuardandoConfiguracion] = useState(false);
-
-  const [estadoDrive, setEstadoDrive] = useState(null);
-  const [cargandoDrive, setCargandoDrive] = useState(true);
 
   const cargarCopias = async () => {
     try {
@@ -208,33 +191,10 @@ function BackupView() {
     }
   };
 
-  const cargarEstadoDrive = async () => {
-    try {
-      setCargandoDrive(true);
-
-      const respuesta = await fetch(
-        `${API_BASE}/backups/google-drive/estado`,
-      );
-      const datos = await respuesta.json();
-
-      if (!respuesta.ok || !datos.ok) {
-        throw new Error(datos.error || "Error consultando Google Drive");
-      }
-
-      setEstadoDrive(datos.estado);
-    } catch (errorCarga) {
-      console.error(errorCarga);
-      setError(errorCarga.message);
-    } finally {
-      setCargandoDrive(false);
-    }
-  };
-
   useEffect(() => {
     Promise.resolve().then(() => {
       cargarCopias();
       cargarConfiguracion();
-      cargarEstadoDrive();
     });
   }, []);
 
@@ -476,88 +436,6 @@ function BackupView() {
       setError(errorAutomatica.message);
     } finally {
       setExportando(null);
-    }
-  };
-
-  const conectarDrive = async () => {
-    setError("");
-    setMensaje("");
-
-    try {
-      const respuesta = await fetch(
-        `${API_BASE}/backups/google-drive/autorizar`,
-      );
-      const datos = await respuesta.json();
-
-      if (!respuesta.ok || !datos.ok) {
-        throw new Error(datos.error || "Error iniciando Google Drive");
-      }
-
-      window.location.href = datos.url;
-    } catch (errorDrive) {
-      console.error(errorDrive);
-      setError(errorDrive.message);
-    }
-  };
-
-  const desconectarDrive = async () => {
-    setError("");
-    setMensaje("");
-
-    try {
-      const respuesta = await fetch(
-        `${API_BASE}/backups/google-drive/desconectar`,
-        { method: "POST" },
-      );
-      const datos = await respuesta.json();
-
-      if (!respuesta.ok || !datos.ok) {
-        throw new Error(datos.error || "Error desconectando Google Drive");
-      }
-
-      setMensaje("Google Drive desconectado.");
-      await cargarEstadoDrive();
-    } catch (errorDrive) {
-      console.error(errorDrive);
-      setError(errorDrive.message);
-    }
-  };
-
-  const subirDrive = async (copia) => {
-    if (subiendoDrive) {
-      return;
-    }
-
-    setSubiendoDrive(copia.nombre);
-    setError("");
-    setMensaje("");
-
-    try {
-      const respuesta = await fetch(
-        `${API_BASE}/backups/google-drive/subir`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ nombre: copia.nombre }),
-        },
-      );
-      const datos = await respuesta.json();
-
-      if (!respuesta.ok || !datos.ok) {
-        throw new Error(datos.error || "Error subiendo a Google Drive");
-      }
-
-      setMensaje(
-        datos.duplicado
-          ? "Ese archivo ya estaba en Google Drive; no se ha duplicado."
-          : `Copia subida a Google Drive en ${datos.carpeta}.`,
-      );
-      await cargarCopias();
-    } catch (errorDrive) {
-      console.error(errorDrive);
-      setError(errorDrive.message);
-    } finally {
-      setSubiendoDrive(null);
     }
   };
 
@@ -862,24 +740,6 @@ function BackupView() {
                         >
                           Restaurar
                         </button>
-
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={() => subirDrive(copia)}
-                          disabled={
-                            !estadoDrive?.conectado || Boolean(subiendoDrive)
-                          }
-                          title={
-                            estadoDrive?.conectado
-                              ? "Subir a Google Drive"
-                              : "Conecta Google Drive primero"
-                          }
-                        >
-                          {subiendoDrive === copia.nombre
-                            ? "Subiendo..."
-                            : "Subir a Drive"}
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1072,57 +932,6 @@ function BackupView() {
           <code>node scripts/backup-automatico.js</code> desde la carpeta del
           backend. Respeta esta misma configuración.
         </p>
-      </div>
-
-      {/* ================================= */}
-      {/* GOOGLE DRIVE */}
-      {/* ================================= */}
-
-      <div className="copias-bloque">
-        <h3>Google Drive</h3>
-
-        {cargandoDrive ? (
-          <p className="gestion-vacio">Consultando Google Drive...</p>
-        ) : estadoDrive?.configurado ? (
-          <>
-            <p className="copias-ayuda">
-              Estado:{" "}
-              <strong>
-                {estadoDrive.conectado ? "Conectado" : "Sin conectar"}
-              </strong>
-              . Las copias se suben a la carpeta «Claudia Neteja», organizadas
-              por fecha.
-            </p>
-
-            <div className="copias-form-acciones">
-              {estadoDrive.conectado ? (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={desconectarDrive}
-                >
-                  Desconectar Google Drive
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={conectarDrive}
-                >
-                  Conectar Google Drive
-                </button>
-              )}
-            </div>
-          </>
-        ) : (
-          <p className="copias-ayuda">
-            Google Drive todavía no está configurado. Define{" "}
-            <code>GOOGLE_DRIVE_CLIENT_ID</code> y{" "}
-            <code>GOOGLE_DRIVE_CLIENT_SECRET</code> en{" "}
-            <code>backend/.env</code> y reinicia el backend. Mientras tanto,
-            puedes descargar los archivos y subirlos manualmente a Drive.
-          </p>
-        )}
       </div>
 
       {/* ================================= */}

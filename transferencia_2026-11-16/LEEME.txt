@@ -1,0 +1,138 @@
+========================================================================
+ CLAUDIA NETEJA - ARCHIVOS MODIFICADOS 15 y 16 de noviembre de 2026
+========================================================================
+
+Esta carpeta contiene SOLO los archivos que han cambiado o se han creado
+en los dias 15 y 16 de noviembre de 2026. No es el proyecto completo.
+
+La estructura interna respeta las rutas del proyecto, asi que basta con
+copiar el contenido encima de la carpeta del proyecto en el otro
+ordenador y aceptar "reemplazar los archivos existentes".
+
+
+------------------------------------------------------------------------
+ COMO COPIARLO
+------------------------------------------------------------------------
+
+1. Copia esta carpeta "transferencia_2026-11-16" al USB.
+
+2. En el otro ordenador, abre la carpeta del proyecto (la que ya tiene
+   "backend", "frontend", "README.md", etc.).
+
+3. Copia el CONTENIDO de esta carpeta dentro de la carpeta del proyecto:
+
+   transferencia_2026-11-16\README.md          ->  PROYECTO\README.md
+   transferencia_2026-11-16\backend\...        ->  PROYECTO\backend\...
+   transferencia_2026-11-16\frontend\...       ->  PROYECTO\frontend\...
+
+   En Linux/Mac, desde la carpeta del proyecto:
+
+       cp -r transferencia_2026-11-16/. .
+
+   En Windows: entra en la carpeta, selecciona todo (Ctrl+A), copia y
+   pega en la carpeta del proyecto, eligiendo "Reemplazar los archivos
+   del destino".
+
+
+------------------------------------------------------------------------
+ QUE HAY DENTRO
+------------------------------------------------------------------------
+
+BACKEND (11 archivos)
+  README.md
+  package.json                  <- nuevas dependencias: exceljs, archiver, jszip
+  package-lock.json
+  server.js                     <- arranca el programador de copias automaticas
+  src/app.js                    <- monta /api/backups
+  src/router/casas.routes.js
+  src/router/horarios.routes.js <- PUT /historial/:diaId y observaciones
+  src/router/backups.routes.js  <- NUEVO
+  src/services/backup.service.js<- NUEVO
+  scripts/backup-automatico.js  <- NUEVO (cron / systemd)
+  scripts/migrar-observaciones-horarios.js <- NUEVO (migracion aditiva)
+
+FRONTEND (4 archivos)
+  README.md
+  src/App.jsx                   <- edicion de historial, ruta /copias, navegacion
+  src/App.css                   <- estilos de historial y copias
+  src/BackupView.jsx            <- NUEVO (pantalla de copias de seguridad)
+
+RAIZ (1 archivo)
+  README.md
+
+
+------------------------------------------------------------------------
+ QUE HACER DESPUES DE PEGAR
+------------------------------------------------------------------------
+
+1. Instalar las nuevas dependencias del backend:
+
+       cd backend
+       npm install
+
+   (hace falta por exceljs, archiver y jszip; sin esto las exportaciones
+   y las copias fallan)
+
+2. El frontend no tiene dependencias nuevas, pero si quieres dejarlo
+   limpio:
+
+       cd frontend
+       npm install
+
+3. IMPORTANTE - base de datos:
+   El codigo nuevo usa la columna "observaciones" de la tabla "horarios".
+   Si la base de datos del otro ordenador no la tiene, ejecuta UNA vez
+   desde la carpeta backend:
+
+       node scripts/migrar-observaciones-horarios.js
+
+   Es una migracion aditiva: solo anade la columna si falta. No borra
+   datos, no cambia tablas ni identificadores.
+
+4. Arrancar todo:
+
+       cd backend  &&  npm run dev      (o npm start)
+       cd frontend &&  npm run dev
+
+   Backend en http://localhost:3000  y  frontend en http://localhost:5173
+
+5. Comprobar que la pantalla de copias funciona:
+   abrir http://localhost:5173/copias  y generar los tres Excel, el SQL
+   y el ZIP completo.
+
+   Requiere tener instalados los clientes "mysqldump" y "mysql".
+
+
+------------------------------------------------------------------------
+ NO COPIAR
+------------------------------------------------------------------------
+
+No hace falta copiar nada de esto (se regenera o es local):
+
+  node_modules/
+  frontend/dist/
+  backend/uploads/
+  backups/  y  backend/backups/
+  datos_reales/
+  test.jpeg
+  backend/node_modules/.package-lock.json
+
+Tampoco se incluye backend/.env (contiene la contrasena de MySQL y la
+clave de Gemini). Si el otro ordenador ya tiene su propio .env
+configurado, no lo toques. Si no lo tiene, crealo con:
+
+  DB_HOST=localhost
+  DB_USER=...
+  DB_PASSWORD=...
+  DB_NAME=horarios_app
+  DB_PORT=3306
+  GOOGLE_API_KEY=...
+
+
+------------------------------------------------------------------------
+ NOTA SOBRE GOOGLE DRIVE
+------------------------------------------------------------------------
+
+Estos archivos ya NO contienen ninguna integracion con Google Drive.
+El sistema de copias es totalmente local. Si el otro ordenador tuviera
+una version anterior con Drive, al reemplazar estos archivos desaparece.

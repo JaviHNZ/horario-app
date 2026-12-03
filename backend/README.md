@@ -61,7 +61,7 @@ backend/
 │   │   └── facturas.routes.js # Facturación (aplazada)
 │   └── services/
 │       ├── gemini.service.js  # Prompt y llamada a Gemini
-│       └── backup.service.js  # Excel, SQL, ZIP, verificación, restauración, programador y Drive
+│       └── backup.service.js  # Excel, SQL, ZIP, verificación, restauración y programador
 ├── scripts/
 │   ├── migrar-esquema-casas.js
 │   ├── migrar-observaciones-horarios.js
@@ -95,10 +95,6 @@ GOOGLE_API_KEY=tu_api_key
 | `DB_PORT` | Sí | Puerto. |
 | `GOOGLE_API_KEY` | Sí para `/analizar` | API key de Gemini. |
 | `PORT` | No | Puerto HTTP; por defecto `3000`. |
-| `GOOGLE_DRIVE_CLIENT_ID` | No | Client ID OAuth 2.0 para subir copias a Drive. |
-| `GOOGLE_DRIVE_CLIENT_SECRET` | No | Client Secret OAuth 2.0. |
-| `GOOGLE_DRIVE_REDIRECT_URI` | No | Callback OAuth; por defecto `http://localhost:3000/api/backups/google-drive/callback`. |
-| `FRONTEND_URL` | No | URL del frontend para redirigir tras autorizar Drive; por defecto `http://localhost:5175`. |
 
 > `server.js` ejecuta `require("dotenv").config()`, por lo que el `.env` debe estar en el directorio desde el que se arranca el proceso.
 
@@ -463,11 +459,6 @@ Comportamiento:
 | `POST` | `/backups/:nombre/verificar` | Reabre y verifica una copia almacenada. |
 | `POST` | `/backups/:nombre/probar-restauracion` | Restaura en una base temporal aislada y la elimina. |
 | `POST` | `/backups/restaurar` | Restaura una copia real; requiere `{ nombre, confirmacion: "RESTAURAR" }`. |
-| `GET` | `/backups/google-drive/estado` | Estado de configuración/conexión. |
-| `GET` | `/backups/google-drive/autorizar` | Devuelve la URL de autorización OAuth 2.0. |
-| `GET` | `/backups/google-drive/callback` | Callback OAuth; redirige al frontend. |
-| `POST` | `/backups/google-drive/subir` | Sube una copia a `Claudia Neteja/FECHA`. |
-| `POST` | `/backups/google-drive/desconectar` | Borra los tokens locales. |
 
 Las descargas de exportación incluyen la cabecera `X-Verificacion` con el resultado resumido de las comprobaciones.
 
@@ -576,9 +567,8 @@ Los Excel incluyen IDs originales, horas reales y totales; los nombres de hoja s
 
 ### Historial y configuración
 
-- `backups/index.json`: metadatos de cada copia (nombre, tipo, fecha, tamaño, estado, verificación, archivos, resumen y datos de Drive).
+- `backups/index.json`: metadatos de cada copia (nombre, tipo, fecha, tamaño, estado, verificación, archivos y resumen).
 - `backups/config.json`: activación, frecuencia, hora, día de semana, retención y carpeta de destino.
-- `backups/google-drive-tokens.json`: tokens OAuth con permisos `600`. Nunca se envían al frontend.
 - La retención solo afecta a copias de tipo `automatica`; `0` conserva todas.
 
 ### Copias automáticas
@@ -600,15 +590,6 @@ El script respeta la misma configuración y evita duplicados si la copia del per
 - Acepta un `.sql` o un `.zip` que contenga `base_datos_completa.sql`.
 - Tras importar, comprueba que la base responde y devuelve los recuentos.
 - No se ejecuta ninguna restauración automáticamente.
-
-### Google Drive
-
-1. Crear credenciales OAuth 2.0 en Google Cloud y añadir el redirect URI.
-2. Definir `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET` y, si hace falta, `GOOGLE_DRIVE_REDIRECT_URI` y `FRONTEND_URL`.
-3. Reiniciar el backend y pulsar **Conectar Google Drive** en la interfaz.
-4. Las copias se suben a `Claudia Neteja/<AAAA-MM-DD>/`; si el archivo ya existe en esa carpeta no se duplica.
-
-Sin credenciales, la API responde `503` con un mensaje claro y la interfaz mantiene disponible la descarga manual.
 
 ### Reglas de horas
 

@@ -87,7 +87,7 @@ El proyecto está dividido en dos aplicaciones independientes:
 - Restauración real con confirmación explícita (`RESTAURAR`), aviso de sobrescritura y copia previa del estado actual.
 - Historial de copias con nombre, fecha, tipo, tamaño, estado, verificación y descarga posterior mientras el archivo siga almacenado.
 - Copias automáticas configurables (diarias o semanales, hora, día de la semana, carpeta de destino adicional y retención), ejecutadas por el backend sin depender del navegador. También se puede usar `scripts/backup-automatico.js` con cron/systemd.
-- Integración real con Google Drive mediante OAuth 2.0: subida a la carpeta `Claudia Neteja`, organización por fecha, detección de duplicados y tokens guardados solo en el servidor.
+- Todo el sistema de copias es **local**: los archivos se guardan en el servidor y se descargan desde la propia aplicación.
 
 ### Facturación (aplazada)
 
@@ -131,7 +131,7 @@ Flujo resumido:
 | Backend | Node.js, Express 5, mysql2, multer, pdfkit |
 | IA | `@google/genai` (modelo `gemini-3.5-flash-lite`) |
 | Base de datos | MySQL (InnoDB, utf8mb4) |
-| Copias de seguridad | `mysqldump`/`mysql`, ExcelJS, Archiver, JSZip, OAuth 2.0 de Google Drive |
+| Copias de seguridad | `mysqldump`/`mysql`, ExcelJS, Archiver, JSZip |
 | Herramientas | ESLint, nodemon, exceljs |
 
 ---
@@ -257,10 +257,6 @@ Todas las variables viven en `backend/.env` (no se versiona):
 | `DB_PORT` | Sí | Puerto de MySQL (normalmente `3306`). |
 | `GOOGLE_API_KEY` | Sí para analizar | API key de Google Gemini. |
 | `PORT` | No | Puerto del backend. Por defecto `3000`. |
-| `GOOGLE_DRIVE_CLIENT_ID` | No | Client ID de OAuth 2.0 para subir copias a Drive. |
-| `GOOGLE_DRIVE_CLIENT_SECRET` | No | Client Secret de OAuth 2.0. |
-| `GOOGLE_DRIVE_REDIRECT_URI` | No | URL de callback; por defecto `http://localhost:3000/api/backups/google-drive/callback`. |
-| `FRONTEND_URL` | No | URL del frontend para redirigir tras autorizar Drive; por defecto `http://localhost:5175`. |
 
 El frontend no usa variables de entorno.
 
@@ -341,7 +337,7 @@ Resumen de endpoints (detalle completo en [`backend/README.md`](backend/README.m
 | `GET` | `/api/horarios/historial` | Lista los días guardados. |
 | `GET` | `/api/horarios/historial/:diaId` | Detalle de un día. |
 | `DELETE` | `/api/horarios/historial/:diaId` | Elimina un día completo *Gestión** — mantén actualizados casas y trabajadores, y consulta sus perfiles de horas.
-6. **Copias de seguridad** — exporta Excel, descarga el SQL, genera el ZIP completo, consulta el historial, configura copias automáticas y conecta Google Drive.
+6. **Copias de seguridad** — exporta Excel, descarga el SQL, genera el ZIP completo, consulta el historial y configura copias automáticas.
 
 ---
 
@@ -371,7 +367,6 @@ Resumen de endpoints (detalle completo en [`backend/README.md`](backend/README.m
 | `POST` | `/api/backups/:nombre/verificar` | Verifica una copia almacenada. |
 | `POST` | `/api/backups/:nombre/probar-restauracion` | Restaura en una base temporal aislada y la elimina. |
 | `POST` | `/api/backups/restaurar` | Restaura una copia con confirmación `RESTAURAR`. |
-| `*` | `/api/backups/google-drive/*` | Estado, autorización OAuth, subida y desconexión de Drive. |
 | `*` | `/api/facturas` | Facturación (aplazada). |
 
 ---
@@ -380,7 +375,6 @@ Resumen de endpoints (detalle completo en [`backend/README.md`](backend/README.m
 
 - `backend/.env` contiene credenciales reales y **nunca** debe subirse al repositorio.
 - `uploads/`, `backups/` y `datos_reales/` están ignorados en Git porque contienen imágenes, copias de datos personales (nombres, teléfonos, direcciones) y metadatos internos.
-- Los tokens de Google Drive se guardan **solo en el servidor**, en `backups/google-drive-tokens.json` con permisos `600`; nunca se envían al frontend.
 - El SQL generado no incluye contraseñas, claves API ni secretos de configuración.
 - No hay autenticación ni autorización: la API está pensada para uso local.
 - CORS está completamente abierto (`cors()`), adecuado solo en desarrollo.
@@ -399,7 +393,6 @@ Resumen de endpoints (detalle completo en [`backend/README.md`](backend/README.m
 - El módulo de facturación está implementado en backend pero aplazado en la interfaz.
 - El esquema de base de datos no se versiona; debe crearse manualmente (salvo la migración aditiva de `observaciones`).
 - La exportación SQL y las restauraciones requieren los clientes `mysqldump`/`mysql` y permisos para crear/eliminar bases temporales.
-- La integración con Google Drive necesita credenciales OAuth propias; sin ellas la interfaz explica cómo configurarla y permite subir los archivos manualmente.
 - La restauración real sobrescribe la base de datos: úsala solo con una copia verificada y preferiblemente con la aplicación detenida.
 - El programador de copias automáticas vive en el proceso del backend; si el servidor está apagado no se ejecuta. Para independizarlo, usar cron/systemd con `scripts/backup-automatico.js`.
 - La restauración de prueba crea una base temporal y requiere privilegios `CREATE DATABASE`/`DROP DATABASE`.

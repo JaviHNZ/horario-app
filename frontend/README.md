@@ -91,7 +91,7 @@ npm run dev
 | `/horarios` | `HorariosView` | Análisis y revisión de horarios. |
 | `/gestion` | `HorariosView` | Gestión de casas y trabajadores. |
 | `/historial` | `HorariosView` | Historial de días guardados y edición. |
-| `/copias` | `BackupView` | Copias de seguridad, exportaciones y Google Drive. |
+| `/copias` | `BackupView` | Copias de seguridad y exportaciones. |
 | `/trabajadores` | `TrabajadoresView` | Vista heredada de resumen/perfil (fuera de la navegación). |
 | `/trabajadores/:id` | `TrabajadoresView` | Perfil de trabajador (heredada). |
 | `/facturas` | `FacturasView` | Facturación (aplazada, fuera de la navegación). |
@@ -164,9 +164,8 @@ En ambas, el formulario aparece **encima** del listado.
 - Cinco exportaciones: clientes y casas, trabajadores, historial de servicios, SQL y **copia completa ZIP**.
 - Descarga con progreso real mediante `XMLHttpRequest` y bloqueo de botones mientras hay una exportación en curso para evitar duplicados.
 - Resultado de la verificación del servidor (cabecera `X-Verificacion`) con comprobaciones y errores.
-- Historial de copias con nombre, fecha, tipo, tamaño, estado, verificación y acciones: descargar, verificar, probar restauración en base temporal, restaurar y subir a Drive.
+- Historial de copias con nombre, fecha, tipo, tamaño, estado, verificación y acciones: descargar, verificar, probar restauración en base temporal y restaurar.
 - Formulario de copias automáticas: activación, frecuencia diaria/semanal, hora, día de la semana, retención y carpeta de destino adicional. Incluye **Ejecutar ahora**.
-- Estado de Google Drive: conectar/desconectar y subir copias cuando hay credenciales configuradas.
 - Modal de restauración con aviso de sobrescritura y confirmación escribiendo `RESTAURAR`; el botón permanece deshabilitado hasta que el texto coincide.
 
 ### Vistas heredadas
@@ -210,7 +209,6 @@ Todas las llamadas usan `fetch` contra `API_BASE`.
 | Guardar día | `POST /horarios/guardar-completo` |
 | Historial | `GET /horarios/historial`, `GET /horarios/historial/:id`, `PUT /horarios/historial/:id`, `DELETE /horarios/historial/:id` |
 | Copias | `GET /backups`, `GET/PUT /backups/configuracion`, `POST /backups/exportar/*`, `GET /backups/:nombre/descargar`, `POST /backups/:nombre/verificar`, `POST /backups/:nombre/probar-restauracion`, `POST /backups/restaurar`, `POST /backups/automatico/ejecutar` |
-| Google Drive | `GET /backups/google-drive/estado`, `GET /backups/google-drive/autorizar`, `POST /backups/google-drive/subir`, `POST /backups/google-drive/desconectar` |
 | Casas | `POST/PUT/PATCH/DELETE /casas`, `GET /casas/:id/perfil` |
 | Trabajadores | `POST/PUT/PATCH /trabajadores` |
 | Resumen/perfil | `GET /trabajadores/resumen-diario`, `GET /trabajadores/:id/perfil`, `GET /casas/:id/perfil` |
@@ -267,5 +265,4 @@ npm run build
 - Sin internacionalización: textos en español fijados en el código.
 - Sin paginación en listados largos (se filtra en cliente).
 - Sin tests de componentes ni end-to-end.
-- La conexión con Google Drive depende de que el backend tenga `GOOGLE_DRIVE_CLIENT_ID` y `GOOGLE_DRIVE_CLIENT_SECRET`; el frontend nunca maneja tokens.
 - Las exportaciones y restauraciones requieren el backend y los clientes `mysqldump`/`mysql` disponibles en el servidor.
